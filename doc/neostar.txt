@@ -325,6 +325,14 @@ otherwise the existing CLI runner. "sdk" requires the helper; "cli" forces
 one CLI process per turn. `agent.copilot.helper` sets its executable/path.
 SDK failures never silently retry a paid request using the CLI.
 
+The helper requires a Copilot CLI speaking SDK protocol 4. A CLI update can
+leave an older installed helper reporting
+`version mismatch: server=4, supported=3–3`. Reinstall the helper from the
+updated neostar repository with the command above, then restart Neovim.
+Rebuilding against the old SDK dependency is not enough. Set
+`agent.copilot.transport = "cli"` to bypass the helper, including when using
+an older CLI that does not support protocol 4.
+
 One SDK runtime is kept per project/executable, with separate conversations
 for Explain windows. A follow-up retains its original runner, transport and
 model, even after setup() changes. MCP tokens are replaced every turn.

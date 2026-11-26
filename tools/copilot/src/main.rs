@@ -1,7 +1,8 @@
-use github_copilot_sdk::{
-    CliProgram, Client, ClientOptions, McpServerConfig, PermissionRequestData,
-    PermissionRequestKind, ResumeSessionConfig, SessionConfig, SystemMessageConfig,
-    mode::ClientMode, permission::approve_if, session::Session,
+use copilot_sdk::{
+    CliProgram, Client, ClientOptions, CreateSessionOptions, McpServerConfig,
+    PermissionRequestData, PermissionRequestKind, ResumeSessionOptions, RuntimeConnection,
+    SpawnedProcessOptions, SystemMessageConfig, mode::ClientMode, permission::approve_if,
+    session::Session,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -133,32 +134,38 @@ async fn open_session(
         .with_mode("append")
         .with_content(&turn.system_prompt);
     let result = if let Some(id) = &turn.resume {
-        let mut config = ResumeSessionConfig::new(id.as_str().into())
-            .with_streaming(true)
+        let mut config = ResumeSessionOptions::new(id.as_str().into())
+            .with_events(|events| events.with_streaming(true))
             .with_system_message(system)
             .with_working_directory(root)
-            .with_skip_custom_instructions(false)
-            .with_available_tools(tool_filter())
-            .with_mcp_servers(servers)
-            .with_permission_handler(handler);
+            .with_instructions(|instructions| {
+                instructions
+                    .with_skip_custom_instructions(false)
+                    .with_on_demand_discovery(true)
+            })
+            .with_tools(|tools| tools.with_available_tools(tool_filter()))
+            .with_mcp(|mcp| mcp.with_servers(servers))
+            .with_permissions(|permissions| permissions.with_on_request(handler))
+            .with_state(|state| state.with_enable_cross_session_store(true));
         config.model = turn.model.clone();
         config.enable_config_discovery = Some(false);
-        config.enable_on_demand_instruction_discovery = Some(true);
-        config.enable_session_store = Some(true);
         client.resume_session(config).await
     } else {
-        let mut config = SessionConfig::default()
-            .with_streaming(true)
+        let mut config = CreateSessionOptions::default()
+            .with_events(|events| events.with_streaming(true))
             .with_system_message(system)
             .with_working_directory(root)
-            .with_skip_custom_instructions(false)
-            .with_available_tools(tool_filter())
-            .with_mcp_servers(servers)
-            .with_permission_handler(handler);
+            .with_instructions(|instructions| {
+                instructions
+                    .with_skip_custom_instructions(false)
+                    .with_on_demand_discovery(true)
+            })
+            .with_tools(|tools| tools.with_available_tools(tool_filter()))
+            .with_mcp(|mcp| mcp.with_servers(servers))
+            .with_permissions(|permissions| permissions.with_on_request(handler))
+            .with_state(|state| state.with_enable_cross_session_store(true));
         config.model = turn.model.clone();
         config.enable_config_discovery = Some(false);
-        config.enable_on_demand_instruction_discovery = Some(true);
-        config.enable_session_store = Some(true);
         config.client_name = Some("neostar".to_owned());
         client.create_session(config).await
     };
@@ -400,13 +407,15 @@ async fn start() -> Result<(), String> {
         }
     }
     root = root.canonicalize().map_err(|error| error.to_string())?;
-    let mut options = ClientOptions::default().with_mode(ClientMode::Empty);
-    options.transport = github_copilot_sdk::Transport::Stdio;
-    options.program =
-        CliProgram::Path(cli.ok_or("Pass --cli with the Copilot CLI executable path")?);
-    options.working_directory = root.clone();
-    options.base_directory =
-        Some(state_dir.ok_or("Pass --state-dir for neostar's SDK session storage")?);
+    let state_dir = state_dir.ok_or("Pass --state-dir for neostar's SDK session storage")?;
+    let process = SpawnedProcessOptions::new()
+        .with_program(CliProgram::Path(
+            cli.ok_or("Pass --cli with the Copilot CLI executable path")?,
+        ))
+        .with_working_directory(root.clone())
+        .with_owned(|owned| owned.with_base_directory(state_dir));
+    let options = ClientOptions::new(ClientMode::Empty)
+        .with_runtime(RuntimeConnection::SpawnedStdio(process));
     let client = Arc::new(Client::start(options).await.map_err(|error| {
         format!(
             "Cannot start Copilot SDK runtime (check agent.copilot.cmd and CLI version): {error}"
@@ -524,11 +533,12 @@ mod tests {
         )
         .unwrap();
         let root = PathBuf::from(fixture["root"].as_str().unwrap());
-        let mut options = ClientOptions::default().with_mode(ClientMode::Empty);
-        options.transport = github_copilot_sdk::Transport::Stdio;
-        options.program = CliProgram::Path(fixture["cli"].as_str().unwrap().into());
-        options.working_directory = root.clone();
-        options.base_directory = Some(fixture["state_dir"].as_str().unwrap().into());
+        let process = SpawnedProcessOptions::new()
+            .with_program(CliProgram::Path(fixture["cli"].as_str().unwrap().into()))
+            .with_working_directory(root.clone())
+            .with_owned(|owned| owned.with_base_directory(fixture["state_dir"].as_str().unwrap()));
+        let options = ClientOptions::new(ClientMode::Empty)
+            .with_runtime(RuntimeConnection::SpawnedStdio(process));
         let client = Client::start(options).await.unwrap();
         let sessions: Sessions = Arc::new(Mutex::new(HashMap::new()));
         let mut id = None;

@@ -162,13 +162,25 @@ fn resumes_with_rotated_mcp_credentials_in_one_runtime() {
             .any(|message| message["method"] == "session.detach")
     );
     helper.send(json!({"op": "release", "session_id": session}));
-    helper.run(3, "third-token", None, "explain");
-    assert_eq!(helper.done().last().unwrap()["ok"], true);
+    helper.run(3, "third-token", Some(session), "follow up after release");
+    let third = helper.done();
+    assert_eq!(third.last().unwrap()["ok"], true, "{third:?}");
+    assert!(
+        third
+            .iter()
+            .any(|message| message["event"]["data"]["deltaContent"] == "third-token")
+    );
     assert!(
         helper
             .log()
             .iter()
             .any(|message| message["method"] == "session.detach")
+    );
+    assert!(
+        helper
+            .log()
+            .iter()
+            .any(|message| message["method"] == "session.resume")
     );
 }
 

@@ -83,6 +83,13 @@ Two agents are supported. With the default `agent.runner = "auto"`, neostar uses
 
 Without a model setting, each agent uses its own default model; for Copilot that may be a premium model, so consider setting `agent.copilot.model`. If Copilot cannot connect to neostar's tool server (for example because a policy disables MCP servers), the run stops with an error saying so.
 
+The optional persistent Copilot helper uses SDK protocol 4. If a Copilot CLI update
+causes `version mismatch: server=4, supported=3–3`, rebuild the installed helper
+from this repository with `cargo install --locked --path tools/copilot`, then
+restart Neovim. Rebuilding the old dependency alone does not fix it. Set
+`agent.copilot.transport = "cli"` to bypass the helper; this also supports older
+CLI installations that do not speak protocol 4.
+
 ### Library documentation retrieval
 
 Optionally give proof and explanation agents access to an existing **fstardoc JSON index**:

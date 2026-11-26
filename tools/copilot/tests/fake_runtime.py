@@ -46,10 +46,10 @@ while True:
     session = params.get("sessionId")
     result = {"success": True}
     if method == "connect":
-        result = {"ok": True, "protocolVersion": 3, "version": "offline-test"}
+        result = {"ok": True, "protocolVersion": 4, "version": "offline-test"}
     elif method in ("session.create", "session.resume"):
         session = session or f"session-{len(sessions) + 1}"
-        sessions[session] = params["mcpServers"]["neostar"]["headers"]["Authorization"]
+        sessions[session] = params["mcp"]["servers"]["neostar"]["headers"]["Authorization"]
         result = {"sessionId": session}
     elif method == "session.mcp.list":
         result = {"servers": [{"name": "neostar", "status":
